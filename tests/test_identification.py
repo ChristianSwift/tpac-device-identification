@@ -5,8 +5,10 @@ import copy
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -373,6 +375,23 @@ class Service(unittest.TestCase):
             self.assertEqual(len(self.api(PATH)["history"]),1)
             self.bridge.close()
 
+    def test_full_cache_keeps_basic_rows_and_history_bounded(self):
+        # Simulate a deployment larger than the offline cache. No connected
+        # station may disappear from either the list or distribution totals.
+        self.inv = self.app.controller = self.bridge.controller = Inventory(513)
+        self.inv.leases(self.root/"leases")
+        self.start()
+        self.assertEqual(len(self.api("/clients?scope=online")["clients"]), 513)
+        counts = self.api("/aps")["distribution"]["brand"]
+        self.assertEqual(sum(group["count"] for group in counts), 513)
+        self.assertEqual(len(self.worker.history.records), 512)
+        now = int(time.time())
+        for offset in range(1100):
+            self.inv.record(MAC, "client_roam", now+offset, ap="test-b", previous_ap="test-a", radio=2)
+        self.worker.refresh(now+1100)
+        self.assertLessEqual(len(self.worker.history.events), 1024)
+        self.assertEqual(len(self.api(PATH)["history"]), 64)
+
     def test_no_extra_history_writes_during_steady_polling(self):
         self.start()
         baseline = self.worker.history.path.stat().st_mtime_ns
@@ -491,6 +510,49 @@ def library_version(root):
 
 
 class Inputs(unittest.TestCase):
+    def test_dhcp_hook_forwards_only_enabled_fields(self):
+        # Exercise the shipped shell hook. Substitute only jshn and the RAM
+        # directory on hosts without an OpenWrt root filesystem.
+        hook = ROOT/"tpac-device-identification/files/etc/hotplug.d/dhcp/90-tpac-identification"
+        script = hook.read_text().replace("dir=/var/run/tpac-identification", 'dir="$RUNTIME"')
+        self.assertNotIn("/var/run/", script)
+        script = script.replace(". /usr/share/libubox/jshn.sh", """
+        json_init() { :; }
+        json_add_string() { export "FIELD_$1=$2"; }
+        json_dump() {
+            "$PYTHON" -c 'import json,os;print(json.dumps({k:os.environ["FIELD_"+k] for k in ("ip","vendor","pattern")}))'
+        }
+        """)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = Sources(root/"run", root/"leases")
+            self.addCleanup(source.close)
+            settings = dict(DEFAULTS)
+            pattern = "1,3,6,12,15,28,42,119,121"
+            address = "192.0.2.52"
+            path = source.runtime/MAC
+            def hotplug(action, mac=MAC.upper()):
+                env = dict(PATH=os.environ["PATH"], PYTHON=sys.executable, RUNTIME=str(source.runtime),
+                           ACTION=action, MACADDR=mac, IPADDR=address, DNSMASQ_VENDOR_CLASS="android-dhcp-14",
+                           DNSMASQ_REQUESTED_OPTIONS=pattern)
+                subprocess.run(["sh", "-s"], input=script, text=True, check=True, env=env)
+            hotplug("add")
+            self.assertFalse(path.exists())
+            source.configure(settings)
+            hotplug("add")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            observed = source.gather({MAC:{"ip":address}}, settings, int(time.time()))[MAC]
+            self.assertEqual(observed, {"option60":{"vendor":"android-dhcp-14"}, "option55":{"pattern":pattern}})
+            hotplug("remove")
+            self.assertFalse(path.exists())
+            for field, suppressed in (("option60", "vendor"), ("option55", "pattern")):
+                source.configure(dict(settings, **{field:False}))
+                hotplug("update")
+                self.assertEqual(json.loads(path.read_bytes())[suppressed], "")
+            source.configure(dict(settings, enabled=False))
+            hotplug("update")
+            self.assertFalse(source.runtime.exists())
+
     def test_short_expired_and_ambiguous_leases(self):
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp)/"leases"
