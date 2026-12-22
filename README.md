@@ -2,6 +2,10 @@
 
 TPAC 的可选 OpenWrt 24.10 软件包。通过本地 OUI 索引、DHCP 线索及可选的 mDNS、SSDP 辅助识别终端，并提供只读 AP 能力档案。默认离线。代码采用 [GPL-3.0-only](LICENSE)，注册信息来源见 [NOTICE](tpac-device-identification/files/usr/lib/tpac_identification/NOTICE)。
 
+## 0.3.0-1
+
+与 TPAC 0.3.0 同步版本。识别库继续单独更新，数据库版本与 IPK 版本独立。射频管理、SSID 重建和 DHCP 固定地址由 TPAC 核心及 LuCI 提供。卸载识别包后，设备推测和能力档案不可用，已验证设备的射频设置仍可管理。修改或更新识别规则不会扩大射频写入范围。
+
 ## 0.2.3-1 开发版
 
 可在客户端详情中为多个 MAC 指定同一个设备档案名。仅由管理员手动关联，档案名保存在 identification/profiles.json，清除识别缓存不删除关联。清空档案名可解除关联。按 MAC 独立保留修正、租约和日志，合并查看历史需要配套控制器和 LuCI。
