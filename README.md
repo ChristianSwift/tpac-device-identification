@@ -1,0 +1,27 @@
+# tpac-device-identification
+
+TPAC 的可选 OpenWrt 24.10 软件包。通过本地 OUI 索引、DHCP 线索及可选的 mDNS、SSDP 辅助识别终端，并提供只读 AP 能力档案。默认离线。代码采用 [GPL-3.0-only](LICENSE)，注册信息来源见 [NOTICE](tpac-device-identification/files/usr/lib/tpac_identification/NOTICE)。
+
+## 构建和安装
+
+运行 `sh ci/build.sh` 即可在 Python 3.11 或更新环境中完成离线测试和打包。两个平台的分支 CI 提供 IPK、devices.db 和 SHA256SUMS。版本标签 v* 触发独立发布。将三个文件放到路由器同一空目录，检查校验值后安装。
+
+```sh
+sha256sum -c SHA256SUMS && opkg install ./tpac-device-identification_*.ipk
+ubus call tpac identification_status
+```
+
+依赖 tpac >= 0.2.0-1 和 ca-bundle。已加载旧代码时，先卸载旧识别包，等待控制器报告未安装后再安装新包，使模块重新加载。配置及人工修正保存在 /etc/tpac/identification/。详见[主项目使用指南](https://github.com/ChristianSwift/luci-app-tpac/blob/codex/0.2.0/docs/device-identification.md)。
+
+## 兼容和更新
+
+模块公开 API_VERSION = 1 和 run(bridge)。控制器传入的桥接对象提供控制器状态、配置目录、接口、停止信号、命令队列及 publish(snapshot)。破坏兼容性的改动需升级接口版本及最低依赖。tests/compat 中的三个模块取自主项目 d4d015e3，仅用于离线测试和编译规则，运行时使用已安装的控制器。主项目按提交固定本仓库的代码并运行集成测试。
+
+修改 [规则](tpac-device-identification/data/rules.json) 时递增数据库版本，保存 IEEE MA-L CSV 来源及摘要，运行以下命令并复核差异。
+
+```sh
+python3 -B scripts/build-identification-db.py /path/to/oui.csv
+sh ci/build.sh
+```
+
+在线更新默认关闭。稳定渠道指向本仓库 main，预览渠道指向 codex/0.2.0。更新失败时保留当前库。首次稳定发布前可使用预览渠道或手动导入 devices.db。

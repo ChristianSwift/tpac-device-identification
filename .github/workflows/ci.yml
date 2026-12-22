@@ -1,0 +1,54 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test, build OpenWrt packages and verify checksums
+        run: |
+          PATH="/usr/bin:$PATH" sh ci/build.sh
+          (cd artifacts && sha256sum -c SHA256SUMS)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: tpac-device-identification-openwrt-24.10
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: tpac-device-identification-openwrt-24.10
+          path: artifacts
+      - name: Publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        working-directory: artifacts
+        run: |
+          set -eu
+          sha256sum -c SHA256SUMS
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" ./*.ipk ./devices.db ./SHA256SUMS --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "tpac-device-identification $TAG" --notes "OpenWrt 24.10 · TPAC 本地设备识别扩展，依赖 tpac >= 0.2.0-1 和 ca-bundle。附独立数据库与 SHA256SUMS。" "${flags[@]}"

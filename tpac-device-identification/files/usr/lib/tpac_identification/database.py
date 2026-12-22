@@ -17,7 +17,7 @@ HEADER = struct.Struct(">8s32sII")
 ENTRY = struct.Struct(">3sIB")
 LIMIT = 4 * 1024 * 1024
 BUNDLED = Path(__file__).with_name("devices.db")
-URL = ("https://raw.githubusercontent.com/ChristianSwift/luci-app-tpac/refs/heads/{branch}/"
+URL = ("https://raw.githubusercontent.com/ChristianSwift/tpac-device-identification/refs/heads/{branch}/"
        "tpac-device-identification/files/usr/lib/tpac_identification/devices.db")
 TYPES = ("phone", "tablet", "computer", "network", "nas", "iot", "media", "printer", "other")
 STATES = ("verified", "declared", "experimental", "unsupported", "unknown")

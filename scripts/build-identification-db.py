@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "tpac-device-identification"
-sys.path[:0] = [str(PACKAGE / "files/usr/lib"), str(ROOT / "tpac/files/usr/lib")]
+sys.path[:0] = [str(PACKAGE / "files/usr/lib"), str(ROOT / "tests/compat")]
 from tpac_identification.database import BUNDLED, Database, ENTRY, HEADER, MAGIC, validate
 
 

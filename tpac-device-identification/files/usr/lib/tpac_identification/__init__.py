@@ -15,6 +15,7 @@ from .engine import capabilities, classify, summary, valid_mac, validate_edit
 from .history import History, MAX_CLIENTS, read_object
 from .sources import Sources
 
+API_VERSION = 1
 LOG = logging.getLogger("tpac.identification")
 PERIOD = 15
 DEFAULTS = dict(enabled=True, oui=True, hostname=True, option60=True, option55=True,

@@ -1,0 +1,52 @@
+workflow:
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+    - if: '$CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS && $CI_PIPELINE_SOURCE == "push"'
+      when: never
+    - if: '$CI_COMMIT_BRANCH'
+
+stages: [build, release]
+
+# Recover from Docker registry disconnects without retrying failed tests.
+default:
+  retry:
+    max: 2
+    when: [runner_external_dependency_failure, runner_system_failure]
+
+.build:
+  stage: build
+  image: python:3.12-slim
+  interruptible: true
+  timeout: 15m
+  script:
+    - sh ci/build.sh
+    - (cd artifacts && sha256sum -c SHA256SUMS)
+  artifacts:
+    name: "tpac-device-identification-openwrt-24.10-$CI_COMMIT_REF_SLUG"
+    paths: [artifacts/]
+    expire_in: 30 days
+
+build:
+  extends: .build
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: never
+    - when: on_success
+
+build_tag:
+  extends: .build
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  artifacts:
+    expire_in: never
+
+release:
+  stage: release
+  image: python:3.12-slim
+  needs: [build_tag]
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v/'
+  script:
+    - (cd artifacts && sha256sum -c SHA256SUMS)
+    - python3 ci/gitlab_release.py
