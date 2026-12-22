@@ -89,6 +89,34 @@ class Rules(unittest.TestCase):
         self.assertEqual(out["brand"],"Lab")
         self.assertEqual(out["evidence"]["brand"][0]["source"],"manual")
 
+    def test_brand_badges_and_confidence(self):
+        for brand in ("Apple", "Huawei", "Xiaomi", "Samsung", "Lenovo", "TP-LINK",
+                      "Synology", "QNAP", "Aqara", "Tuya"):
+            result = classify(self.db, MAC, {}, {"brand": brand}, DEFAULTS)
+            self.assertEqual(result["icon"], "brand-" + brand.lower())
+            asset = ROOT / "tpac-device-identification/files/www/luci-static/resources/tpac-identification"
+            self.assertTrue((asset / (result["icon"] + ".svg")).is_file())
+        hints = {"hostname": {"name": "iPhone-Lab"}}
+        self.assertEqual(classify(self.db, MAC, hints, {}, DEFAULTS)["icon"], "phone")
+        hints["mdns"] = {"brand": "Apple"}
+        self.assertEqual(classify(self.db, MAC, hints, {}, dict(DEFAULTS, mdns=True))["icon"], "brand-apple")
+        hints["mdns"] = {"brand": "Samsung"}
+        self.assertEqual(classify(self.db, MAC, hints, {}, dict(DEFAULTS, mdns=True))["icon"], "phone")
+
+    def test_models_are_bounded_and_reported_values_take_priority(self):
+        for token, data in self.db.meta["rules"]:
+            if "model" not in data:
+                continue
+            result = classify(self.db, MAC, {"hostname": {"name": token}}, {}, DEFAULTS)
+            self.assertEqual(result["model"], data["model"], token)
+            self.assertEqual(result["brand"], data["brand"], token)
+            self.assertEqual(result["type"], data["type"], token)
+        for text in ("TS-2640", "iPhone-15-Pro", "iPhone-15plus", "mythinkpad-t14"):
+            self.assertIsNone(classify(self.db, MAC, {"hostname": {"name": text}}, {}, DEFAULTS)["model"])
+        hints = {"hostname": {"name": "iPhone-15"}, "mdns": {"model": "iPhone15,4"}}
+        result = classify(self.db, MAC, hints, {}, dict(DEFAULTS, mdns=True))
+        self.assertEqual(result["model"], "iPhone15,4")
+
     def test_fixed_download_endpoints(self):
         for channel, branch in (("stable", "main"), ("preview", "codex/0.2.0")):
             with patch("http.client.HTTPSConnection") as https:

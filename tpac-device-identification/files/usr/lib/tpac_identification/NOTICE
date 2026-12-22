@@ -3,4 +3,5 @@ https://standards-oui.ieee.org/oui/oui.csv
 Only prefixes and organization names are used. A registration identifies the
 interface vendor, not necessarily the brand of the device.
 Redistribution statement: https://metadata.ftp-master.debian.org/changelogs/main/i/ieee-data/unstable_copyright
-The bundled SVG illustrations are original, generic, and contain no vendor logos.
+The bundled SVG illustrations are original category illustrations and letter badges.
+Brand names identify products. No vendor logo artwork is included.

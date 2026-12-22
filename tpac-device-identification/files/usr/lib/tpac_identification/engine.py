@@ -6,6 +6,7 @@ import unicodedata
 
 from .database import TYPES
 
+BRAND_ICONS = frozenset("apple huawei xiaomi samsung lenovo tp-link synology qnap aqara tuya".split())
 FIELDS = ("name", "brand", "model", "type", "os")
 EDITABLE = FIELDS[:-1]
 MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
@@ -54,6 +55,8 @@ def classify(db, mac, signals, manual, settings):
             return
         bucket.append(dict(source=source, value=value, reason=clean(reason), score=score))
 
+    reported_model = any(settings[k] and clean((signals.get(k) or {}).get("model"))
+                         for k in ("hostname", "option60", "mdns", "ssdp"))
     for source in ("hostname", "option60", "mdns", "ssdp", "option55"):
         if not settings[source]:
             continue
@@ -73,9 +76,18 @@ def classify(db, mac, signals, manual, settings):
         if not any(samples):
             continue
         for token, values in db.meta["rules"]:
-            if not any(re.search(r"(?<![a-z0-9])" + re.escape(token), text) for text in samples if text):
+            # A model token must end at a boundary (TS-2640 is not TS-264).
+            model_rule = "model" in values
+            if not any(token in text for text in samples):
+                continue
+            pattern = r"(?<![a-z0-9])" + re.escape(token)
+            if model_rule:
+                pattern += r"(?![a-z0-9+]|[- ._](?:pro|max|plus|ultra|lite|mini|se|fe)(?:$|[^a-z]))"
+            if not any(token in text and re.search(pattern, text) for text in samples if text):
                 continue
             for key, value in values.items():
+                if key == "model" and reported_model:
+                    continue
                 vote(key, source, value, token, 2)
     values, confidence, conflicts = {}, {}, []
     sources = set()
@@ -102,9 +114,13 @@ def classify(db, mac, signals, manual, settings):
             evidence[key].insert(0, dict(source="manual", value=value, reason="manual"))
         confidence[key] = RANKS[score]
         values[key] = value if score >= 2 else None
+    brand = (values["brand"] or "").casefold()
+    icon = values["type"] or "other"
+    if confidence["brand"] == "high" and brand in BRAND_ICONS and ("brand" in manual or "brand" not in conflicts):
+        icon = "brand-" + brand
     return dict(**values, nic_vendor=vendor, private_mac=private, confidence=confidence,
                 sources=sorted(sources), conflicts=conflicts, manual=bool(manual), manual_name="name" in manual, overrides=dict(manual),
-                icon=values["type"] or "other", evidence=evidence, rules_version=db.version)
+                icon=icon, evidence=evidence, rules_version=db.version)
 
 
 def summary(detail):
