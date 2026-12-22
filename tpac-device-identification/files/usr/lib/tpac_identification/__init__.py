@@ -90,7 +90,7 @@ class Worker:
 
     def status(self):
         lib = self.library
-        return dict(installed=True, active=bool(self.settings["enabled"] and lib.db),
+        return dict(installed=True, engine_version="0.2.0-4", api_version=API_VERSION, active=bool(self.settings["enabled"] and lib.db),
                     settings=self.settings.copy(), sources=dict(self.sources.available),
                     source_errors=dict(self.sources.errors), error=lib.warning,
                     version=lib.db.version if lib.db else None, prefixes=lib.db.count if lib.db else 0,

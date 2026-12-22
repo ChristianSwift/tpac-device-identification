@@ -180,6 +180,17 @@ class Library:
             except (OSError, ValueError):
                 self.warning = "invalid_database"
 
+        # A package upgrade can make the builtin identical to the rollback
+        # slot. Do not advertise a rollback that would change nothing.
+        if self.db and self.previous:
+            try:
+                with self.paths[self.previous].open("rb") as previous:
+                    header = previous.read(HEADER.size)
+                if len(header) == HEADER.size and HEADER.unpack(header)[1].hex() == self.db.digest:
+                    self.previous = None
+            except OSError:
+                self.previous = None
+
     def changed(self):
         try:
             st = self.paths[self.current].stat()

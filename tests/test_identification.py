@@ -117,6 +117,18 @@ class Rules(unittest.TestCase):
         result = classify(self.db, MAC, hints, {}, dict(DEFAULTS, mdns=True))
         self.assertEqual(result["model"], "iPhone15,4")
 
+    def test_package_catches_up_to_downloaded_slot(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "a.db").write_bytes(BUNDLED.read_bytes())
+            for active, previous in (("builtin", "a"), ("a", "builtin")):
+                (root / "library.json").write_text(json.dumps(
+                    dict(active=active, previous=previous, updated=1)))
+                library = Library(root)
+                self.assertEqual(library.current, active)
+                self.assertIsNone(library.previous)
+                library.db.close()
+
     def test_fixed_download_endpoints(self):
         for channel, branch in (("stable", "main"), ("preview", "codex/0.2.0")):
             with patch("http.client.HTTPSConnection") as https:

@@ -61,6 +61,9 @@ Description: TPAC {name} for OpenWrt 24.10
     ctrl = {'control': (metadata.encode(), 0o644)}
     for method in ('postinst', 'prerm'):
         ctrl[method] = (HOOK.replace('METHOD', method).encode(), 0o755)
+    # opkg may reuse the inode and all reproducible archive timestamps are
+    # zero. Signal the supervisor after the entire extension is installed.
+    ctrl['postinst-pkg'] = (b'#!/bin/sh\n[ -n "$IPKG_INSTROOT" ] || touch -c /usr/lib/tpac_identification/__init__.py\n', 0o755)
     blob = archive({'debian-binary': (b'2.0\n', 0o644), 'control.tar.gz': (archive(ctrl), 0o644),
                     'data.tar.gz': (archive(data), 0o644)})
     (OUT/f'{name}_{VERSION}_all.ipk').write_bytes(blob)

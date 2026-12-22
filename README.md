@@ -2,7 +2,7 @@
 
 TPAC 的可选 OpenWrt 24.10 软件包。通过本地 OUI 索引、DHCP 线索及可选的 mDNS、SSDP 辅助识别终端，并提供只读 AP 能力档案。默认离线。代码采用 [GPL-3.0-only](LICENSE)，注册信息来源见 [NOTICE](tpac-device-identification/files/usr/lib/tpac_identification/NOTICE)。
 
-## 0.2.0-3
+## 0.2.0-4
 
 数据库 2026.12.22.2 提供 131 条设备规则、4 种 DHCP 参数请求列表和 40,194 条 MA-L 前缀。型号规则按设备名称中的明确型号线索推测，优先保留直接上报的型号。主机名可以自行修改，不能作为访问控制依据。Apple、华为、小米、三星、联想、TP-LINK、Synology、QNAP、Aqara、Tuya 高可信结果使用原创字母徽标，其余显示设备类别图标。展示徽标需搭配 luci-app-tpac 0.2.0-3 或更新版本。
 
@@ -15,7 +15,7 @@ sha256sum -c SHA256SUMS && opkg install ./tpac-device-identification_*.ipk
 ubus call tpac identification_status
 ```
 
-依赖 tpac >= 0.2.0-1 和 ca-bundle。已加载旧代码时，先卸载旧识别包，等待控制器报告未安装后再安装新包，使模块重新加载。配置及人工修正保存在 /etc/tpac/identification/。详见[主项目使用指南](https://github.com/ChristianSwift/luci-app-tpac/blob/codex/0.2.0/docs/device-identification.md)。
+依赖 tpac >= 0.2.0-1 和 ca-bundle。安装后控制器自动重新加载识别模块。等待数秒后核对 identification_status 中的 engine_version 和数据库 version。配置及人工修正保存在 /etc/tpac/identification/。详见[主项目使用指南](https://github.com/ChristianSwift/luci-app-tpac/blob/codex/0.2.0/docs/device-identification.md)。
 
 ## 兼容和更新
 

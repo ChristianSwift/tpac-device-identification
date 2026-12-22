@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=tpac-device-identification
 PKG_VERSION:=0.2.0
-PKG_RELEASE:=3
+PKG_RELEASE:=4
 PKG_LICENSE:=GPL-3.0-only
 PKGARCH:=all
 
@@ -21,6 +21,11 @@ define Package/tpac-device-identification/description
 endef
 
 define Build/Compile
+endef
+
+define Package/tpac-device-identification/postinst
+#!/bin/sh
+[ -n "$$IPKG_INSTROOT" ] || touch -c /usr/lib/tpac_identification/__init__.py
 endef
 
 define Package/tpac-device-identification/install
