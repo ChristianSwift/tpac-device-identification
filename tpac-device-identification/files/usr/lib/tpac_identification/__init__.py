@@ -11,7 +11,7 @@ import time
 from tpac.identification import device_key
 from tpac.persist import atomic_write_json
 from .database import Library, stage
-from .engine import capabilities, classify, summary, valid_mac, validate_edit
+from .engine import capabilities, classify, clean, summary, valid_mac, validate_edit
 from .history import History, MAX_CLIENTS, read_object
 from .sources import Sources
 
@@ -72,6 +72,15 @@ class Worker:
             LOG.warning("Invalid identification settings, keeping collectors disabled")
         manual = read_object(self.manual_path, 2 * 1024 * 1024)
         self.manual = {mac: validate_edit(patch) for mac, patch in manual.items() if valid_mac(mac)}
+        # Keep links separate so downgrades can still read overrides.json.
+        self.links_path = self.root / "profiles.json"
+        self.links = {}
+        try:
+            raw = read_object(self.links_path, 1024 * 1024)
+            self.links = {k: v for k, v in raw.items() if valid_mac(k) and isinstance(v, str)
+                          and v and clean(v, 48) == v}
+        except (ValueError, RecursionError):
+            LOG.warning("Ignoring malformed device profile links")
         self.history = History(self.root)
         self.sources = sources or Sources()
         self.library = Library(self.root, bundled) if bundled else Library(self.root)
@@ -90,7 +99,7 @@ class Worker:
 
     def status(self):
         lib = self.library
-        return dict(installed=True, engine_version="0.2.0-5", api_version=API_VERSION, active=bool(self.settings["enabled"] and lib.db),
+        return dict(installed=True, engine_version="0.2.3-1", api_version=API_VERSION, active=bool(self.settings["enabled"] and lib.db),
                     settings=self.settings.copy(), sources=dict(self.sources.available),
                     source_errors=dict(self.sources.errors), error=lib.warning,
                     version=lib.db.version if lib.db else None, prefixes=lib.db.count if lib.db else 0,
@@ -136,7 +145,11 @@ class Worker:
             else:
                 detail = classify(lib.db, mac, info, manual, settings)
             cache[mac] = (info, manual, detail)
-            details[mac], summaries[mac] = detail, summary(detail)
+            profile = self.links.get(mac, "")
+            details[mac] = dict(detail, profile=profile)
+            summaries[mac] = summary(detail)
+            if profile:
+                summaries[mac]["profile"] = profile
             if mac not in clients:
                 offline[mac] = {k: v for k, v in record.items() if k != "signals"}
         for device in devices:
@@ -227,6 +240,25 @@ class Worker:
             mac = data.get("mac")
             if not valid_mac(mac):
                 raise ValueError("Invalid MAC")
+            patch = data.get("fields")
+            if action == "edit" and isinstance(patch, dict) and set(patch) == {"profile"}:
+                label = patch["profile"]
+                if not isinstance(label, str) or clean(label, 48) != label:
+                    raise ValueError("Invalid device profile")
+                if mac not in self.history.records and mac not in self.links:
+                    return 404, "not_found"
+                links = self.links.copy()
+                if label:
+                    links[mac] = label
+                else:
+                    links.pop(mac, None)
+                if len(links) > MAX_CLIENTS * 2:
+                    raise ValueError("Profile limit")
+                if links != self.links:
+                    atomic_write_json(self.links_path, links)
+                    self.links = links
+                    self.refresh()
+                return 200, {"ok": True}
             current = self.manual.copy()
             fields = current.pop(mac, {}).copy()
             if action == "edit":

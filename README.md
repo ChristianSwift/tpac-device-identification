@@ -2,6 +2,12 @@
 
 TPAC 的可选 OpenWrt 24.10 软件包。通过本地 OUI 索引、DHCP 线索及可选的 mDNS、SSDP 辅助识别终端，并提供只读 AP 能力档案。默认离线。代码采用 [GPL-3.0-only](LICENSE)，注册信息来源见 [NOTICE](tpac-device-identification/files/usr/lib/tpac_identification/NOTICE)。
 
+## 0.2.3-1 开发版
+
+可在客户端详情中为多个 MAC 指定同一个设备档案名。仅由管理员手动关联，档案名保存在 identification/profiles.json，清除识别缓存不删除关联。清空档案名可解除关联。按 MAC 独立保留修正、租约和日志，合并查看历史需要配套控制器和 LuCI。
+
+在此仓库执行 `python3 tools/blind_mac.py` 后每行输入一个 MAC 或前三个字节，结束输入即可离线盲测。输出仅含序号、前缀、地址类型和注册机构。名称和型号不从 MAC 单独推断。不要把实际设备地址写入公开测试数据。
+
 ## 0.2.0-5
 
 数据库 2026.12.22.3 提供 131 条设备规则、6 条主机名精确匹配规则、4 种 DHCP 参数请求列表和 40,194 条 MA-L 前缀。型号规则按设备名称中的明确型号线索推测，优先保留直接上报的型号。主机名可以自行修改，不能作为访问控制依据。Apple、华为、小米、三星、联想、TP-LINK、Synology、QNAP、Aqara、Tuya 高可信结果使用原创字母徽标，其余显示设备类别图标。展示徽标需搭配 luci-app-tpac 0.2.0-3 或更新版本。
