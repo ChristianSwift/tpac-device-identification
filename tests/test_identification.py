@@ -129,6 +129,18 @@ class Rules(unittest.TestCase):
                 self.assertIsNone(library.previous)
                 library.db.close()
 
+    def test_short_hostnames_require_exact_match(self):
+        def by_name(name):
+            return classify(self.db, MAC, {"hostname": {"name": name}}, {}, DEFAULTS)
+        mac = by_name("Mac")
+        self.assertEqual((mac["type"], mac["brand"], mac["os"]), ("computer", "Apple", "macOS"))
+        self.assertEqual(mac["confidence"]["brand"], "medium")
+        self.assertIsNone(mac["model"])
+        self.assertEqual(mac["icon"], "computer")
+        for other in ("machine", "MAC-address", "my-mac", "macaroni"):
+            self.assertIsNone(by_name(other)["brand"])
+        self.assertIsNone(by_name("PC")["os"])
+
     def test_fixed_download_endpoints(self):
         for channel, branch in (("stable", "main"), ("preview", "codex/0.2.0")):
             with patch("http.client.HTTPSConnection") as https:

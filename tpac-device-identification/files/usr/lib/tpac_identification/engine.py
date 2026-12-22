@@ -69,6 +69,12 @@ def classify(db, mac, signals, manual, settings):
             continue
         if info.get("name"):
             vote("name", source, info["name"], "reported_name", 3 if source == "hostname" else 2)
+        # A short hostname like "Mac" is only a hint. Never interpret
+        # substrings such as "machine" or "mac-address" as a platform.
+        if source in ("hostname", "mdns", "ssdp"):
+            name = clean(info.get("name")).casefold()
+            for field, value in db.meta.get("exact_names", {}).get(name, {}).items():
+                vote(field, source, value, name, 2)
         for field in ("model", "brand"):
             if info.get(field):
                 vote(field, source, info[field], "reported_" + field, 2)

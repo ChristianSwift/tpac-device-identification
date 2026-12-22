@@ -33,7 +33,9 @@ def validate(meta):
     # Reject invalid Unicode before it can reach the JSON response encoder.
     json.dumps(meta, ensure_ascii=False).encode("utf-8")
     require(isinstance(meta["rules"], list) and 0 < len(meta["rules"]) <= 512)
-    for token, rule in meta["rules"]:
+    exact = meta.get("exact_names", {})
+    require(isinstance(exact, dict) and len(exact) <= 128)
+    for token, rule in [*meta["rules"], *exact.items()]:
         require(isinstance(token, str) and 2 <= len(token) <= 64 and isinstance(rule, dict))
         require(set(rule) <= {"brand", "model", "type", "os"})
         require(all(isinstance(s, str) and 0 < len(s) <= 64 for s in rule.values()))

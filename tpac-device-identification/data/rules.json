@@ -1,5 +1,13 @@
 {
-  "version": "2026.12.22.2",
+  "version": "2026.12.22.3",
+  "exact_names": {
+    "mac": {"brand":"Apple","type":"computer","os":"macOS"},
+    "pc": {"type":"computer"},
+    "nas": {"type":"nas"},
+    "printer": {"type":"printer"},
+    "ipad pro": {"brand":"Apple","type":"tablet","os":"iPadOS"},
+    "apple tv": {"brand":"Apple","type":"media","os":"tvOS"}
+  },
   "profiles": [
     {
       "model": "TL-AP1308GI-PoE", "hardware": "2.0",
