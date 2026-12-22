@@ -31,6 +31,7 @@ class History:
         self.path = root / "history.json"
         self.records, self.events = {}, deque(maxlen=MAX_EVENTS)
         self.dirty, self.last_flush, self.cursor = False, 0, 0
+        self.pending_seen = False
         self.online = set()
         try:
             raw = read_object(self.path, 4 * 1024 * 1024)
@@ -51,6 +52,16 @@ class History:
             self.events.clear()
 
     def update(self, clients, signals, changes, now, days):
+        if len(clients) > MAX_CLIENTS:
+            # Keep tracking the same connected clients even if AP enumeration
+            # order changes. Adding and immediately pruning the overflow each
+            # cycle would keep marking otherwise unchanged history as dirty.
+            tracked = self.records.keys() & clients.keys()
+            for mac in clients:
+                if len(tracked) >= MAX_CLIENTS:
+                    break
+                tracked.add(mac)
+            clients = {mac: row for mac, row in clients.items() if mac in tracked}
         # An opkg reinstall can attach to the same controller and replay the
         # in-process ring. Preserve the durable record, not a second copy.
         if self.online - clients.keys():
@@ -84,6 +95,8 @@ class History:
             if not previous or previous.get("signals") != sample["signals"] or any(
                     previous.get(k) != sample.get(k) for k in NETWORK if k != "rssi"):
                 self.dirty = True
+            elif previous["last_seen"] != now:
+                self.pending_seen = True
             self.records[mac] = sample
         self.prune(now, days, clients)
 
@@ -113,6 +126,8 @@ class History:
         self.dirty = True
 
     def flush(self, now, force=False):
-        if self.dirty and (force or now - self.last_flush >= FLUSH_INTERVAL):
+        # Advancing the clock alone never triggers periodic flash writes.
+        # On an explicit save or orderly shutdown, keep the latest timestamp.
+        if (self.dirty and (force or now - self.last_flush >= FLUSH_INTERVAL)) or (force and self.pending_seen):
             atomic_write_json(self.path, {"records": self.records, "events": list(self.events)})
-            self.last_flush, self.dirty = now, False
+            self.last_flush, self.dirty, self.pending_seen = now, False, False

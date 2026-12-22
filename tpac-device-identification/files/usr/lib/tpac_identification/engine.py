@@ -124,7 +124,17 @@ def capabilities(db, device):
         cap["features"]["ssid_slots"] = dict(value=str(device["slot_limit"]), source="controller", state="unknown")
     if not profile:
         return cap
-    if (join.get("max_radios") and str(join["max_radios"]) != str(len(profile["radios"]))):
+    # JOIN gives a count. A station report can also supply a concrete radio
+    # number. A missing/idle radio is not evidence of a mismatch.
+    radios = {radio["id"] for radio in profile["radios"]}
+    observed = {sta["radio"] for sta in device.get("stations") or ()
+                if type(sta.get("radio")) is int and sta["radio"] > 0}
+    try:
+        consistent = (int(join.get("max_radios", len(radios))) == len(radios)
+                      and 0 <= int(join.get("radios_in_use", 0)) <= len(radios))
+    except (TypeError, ValueError, OverflowError):
+        consistent = False
+    if not consistent or not observed <= radios:
         cap["reason"] = "conflict"
         return cap
     cap.update(matched=True, reason="exact", verified_on=profile["verified_on"], conditions=profile["conditions"])

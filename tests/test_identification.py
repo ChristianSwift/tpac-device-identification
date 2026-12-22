@@ -132,8 +132,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(cap["features"]["wired_vlan"]["state"],"verified")
         self.assertEqual(cap["features"]["band_steering"]["state"],"unknown")
         self.assertEqual([r["id"] for r in cap["radios"]],[1,2])
+        for clients in ([], [{"radio":1}], [{"radio":2}, {"radio":None}]):
+            self.assertTrue(capabilities(self.db,dict(d,stations=clients,radios_in_use=1))["matched"])
         for info,reason in [({"firmware":"1.0.2 Build 20180831 Rel.16"},"firmware_changed"),
-                            ({"hardware":"2.1"},"unknown_profile"),({"max_radios":1},"conflict")]:
+                            ({"hardware":"2.1"},"unknown_profile"),({"max_radios":1},"conflict"),
+                            ({"radios_in_use":3},"conflict"),({"radios_in_use":"?"},"conflict"),
+                            ({"stations":[{"radio":3}]},"conflict")]:
             cap = capabilities(self.db,dict(d,**info))
             self.assertEqual(cap["reason"],reason)
             self.assertFalse(cap["matched"])
@@ -404,6 +408,27 @@ class Service(unittest.TestCase):
         self.worker.refresh(now+1850)
         self.assertEqual(len(self.api("/clients?scope=offline")["clients"]),4)
         self.assertEqual(len(self.api("/clients?scope=online")["clients"]),4)
+
+    def test_overflow_order_changes_and_shutdown_preserve_history(self):
+        self.inv = self.app.controller = self.bridge.controller = Inventory(513)
+        self.inv.leases(self.root/"leases")
+        self.start()
+        history = self.worker.history
+        tracked = set(history.records)
+        now = int(time.time())
+        from tpac_identification import history as storage
+        with patch.object(storage, "atomic_write_json", wraps=storage.atomic_write_json) as write:
+            for elapsed in (15, 900, 1801):
+                self.inv.devices_data.reverse()
+                self.worker.refresh(now + elapsed)
+                self.assertEqual(set(history.records), tracked)
+                self.assertEqual(len(self.api("/clients?scope=all")["clients"]), 513)
+            write.assert_not_called()
+            self.close()
+            write.assert_called_once()
+        restored = storage.History(history.path.parent)
+        self.assertEqual(set(restored.records), tracked)
+        self.assertEqual({r["last_seen"] for r in restored.records.values()}, {now + 1801})
 
     def test_bad_update_keeps_active_index_and_permission_denied_is_atomic(self):
         self.start()
