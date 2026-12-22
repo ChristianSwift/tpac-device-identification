@@ -1,0 +1,6 @@
+MA-L registration facts from IEEE Registration Authority, OUI Public Listing
+https://standards-oui.ieee.org/oui/oui.csv
+Only prefixes and organization names are used. A registration identifies the
+interface vendor, not necessarily the brand of the device.
+Redistribution statement: https://metadata.ftp-master.debian.org/changelogs/main/i/ieee-data/unstable_copyright
+The bundled SVG illustrations are original, generic, and contain no vendor logos.

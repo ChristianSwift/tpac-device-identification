@@ -1,0 +1,62 @@
+{
+  "version": "2026.12.22.1",
+  "profiles": [
+    {
+      "model": "TL-AP1308GI-PoE", "hardware": "2.0",
+      "firmware": "1.0.2 Build 20180831 Rel.15",
+      "verified_on": "2026-12-21",
+      "conditions": "OpenWrt 24.10.8 · TPAC 0.1.0-18 · VLAN 208 · DHCP / HTTPS",
+      "radios": [
+        {"id": 1, "band": "2.4 GHz", "channel": 1, "width": 20, "mode": "802.11b/g/n"},
+        {"id": 2, "band": "5 GHz", "channel": 36, "width": 80, "mode": "802.11a/n/ac"}
+      ],
+      "features": {
+        "wired_vlan": ["verified", "LAN 1 · VLAN 208"],
+        "wireless_vlan": ["verified", "VLAN 208"],
+        "ports": ["experimental", "LAN 1–4"],
+        "roaming": ["unknown", ""],
+        "band_steering": ["unknown", ""]
+      }
+    }
+  ],
+  "fingerprints": {
+    "1,3,6,15,31,33,43,44,46,47,119,121,249,252": "Windows",
+    "1,3,6,15,31,33,43,44,46,47,121,249,252": "Windows",
+    "1,3,6,15,26,28,51,58,59,43": "Android",
+    "1,3,6,15,26,28,51,58,59,43,114": "Android"
+  },
+  "rules": [
+    ["iphone", {"brand":"Apple","type":"phone","os":"iOS"}],
+    ["ipad", {"brand":"Apple","type":"tablet","os":"iPadOS"}],
+    ["macbook", {"brand":"Apple","type":"computer","os":"macOS"}],
+    ["imac", {"brand":"Apple","type":"computer","os":"macOS"}],
+    ["apple-tv", {"brand":"Apple","type":"media","os":"tvOS"}],
+    ["android", {"os":"Android"}],
+    ["msft 5.0", {"os":"Windows"}],
+    ["windows", {"os":"Windows"}],
+    ["desktop-", {"type":"computer"}],
+    ["laptop-", {"type":"computer"}],
+    ["thinkpad", {"brand":"Lenovo","type":"computer"}],
+    ["lenovo", {"brand":"Lenovo"}],
+    ["huawei", {"brand":"Huawei"}],
+    ["xiaomi", {"brand":"Xiaomi"}],
+    ["redmi", {"brand":"Xiaomi"}],
+    ["samsung", {"brand":"Samsung"}],
+    ["galaxy-s", {"brand":"Samsung","type":"phone"}],
+    ["synology", {"brand":"Synology","type":"nas"}],
+    ["diskstation", {"brand":"Synology","type":"nas"}],
+    ["qnap", {"brand":"QNAP","type":"nas"}],
+    ["tp-link", {"brand":"TP-LINK","type":"network"}],
+    ["tplink", {"brand":"TP-LINK","type":"network"}],
+    ["aqara", {"brand":"Aqara","type":"iot"}],
+    ["tuya", {"brand":"Tuya","type":"iot"}],
+    ["_hap._tcp", {"type":"iot"}],
+    ["_googlecast._tcp", {"type":"media"}],
+    ["_ipp._tcp", {"type":"printer"}],
+    ["_printer._tcp", {"type":"printer"}],
+    ["mediarenderer:", {"type":"media"}],
+    ["internetgatewaydevice:", {"type":"network"}],
+    ["smart-tv", {"type":"media"}],
+    ["chromecast", {"brand":"Google","type":"media"}]
+  ]
+}

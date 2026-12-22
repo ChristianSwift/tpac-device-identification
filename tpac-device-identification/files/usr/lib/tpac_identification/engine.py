@@ -1,0 +1,137 @@
+"""Identity evidence is for presentation only. Never feed it to AP control."""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+from .database import TYPES
+
+FIELDS = ("name", "brand", "model", "type", "os")
+EDITABLE = FIELDS[:-1]
+MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
+RANKS = ("unknown", "low", "medium", "high")
+
+
+def valid_mac(mac):
+    return bool(isinstance(mac, str) and MAC.fullmatch(mac) and not int(mac[:2], 16) & 1
+                and mac != "00:00:00:00:00:00")
+
+
+def clean(value, limit=96):
+    if not isinstance(value, str):
+        return ""
+    text = "".join(c for c in value if not unicodedata.category(c).startswith("C"))
+    return " ".join(text.split())[:limit]
+
+
+def validate_edit(patch):
+    if not isinstance(patch, dict) or not patch or set(patch) - set(EDITABLE):
+        raise ValueError("Invalid identity fields")
+    result = {}
+    for key, value in patch.items():
+        if value is None or value == "":
+            result[key] = None
+        elif (isinstance(value, str) and clean(value) and clean(value) == value.strip()
+              and len(value) <= 96 and (key != "type" or value in TYPES)):
+            result[key] = value.strip()
+        else:
+            raise ValueError("Invalid identity value")
+    return result
+
+
+def classify(db, mac, signals, manual, settings):
+    """One vote per source and candidate. Independent corroboration raises confidence."""
+    evidence = {key: [] for key in FIELDS}
+    private = bool(int(mac[:2], 16) & 2)
+    vendor = db.vendor(mac) if settings["oui"] and not private else None
+
+    def vote(key, source, value, reason, score):
+        value = clean(value)
+        bucket = evidence[key]
+        if not value or len(bucket) >= 12 or any(
+            e["source"] == source and e["value"].casefold() == value.casefold() for e in bucket
+        ):
+            return
+        bucket.append(dict(source=source, value=value, reason=clean(reason), score=score))
+
+    for source in ("hostname", "option60", "mdns", "ssdp", "option55"):
+        if not settings[source]:
+            continue
+        info = signals.get(source) or {}
+        if source == "option55":
+            pattern = info.get("pattern", "")
+            os_name = db.meta["fingerprints"].get(pattern)
+            if os_name:
+                vote("os", source, os_name, pattern, 1)
+            continue
+        if info.get("name"):
+            vote("name", source, info["name"], "reported_name", 3 if source == "hostname" else 2)
+        for field in ("model", "brand"):
+            if info.get(field):
+                vote(field, source, info[field], "reported_" + field, 2)
+        samples = [clean(info.get(k), 160).casefold() for k in ("name", "brand", "model", "service", "vendor")]
+        if not any(samples):
+            continue
+        for token, values in db.meta["rules"]:
+            if not any(re.search(r"(?<![a-z0-9])" + re.escape(token), text) for text in samples if text):
+                continue
+            for key, value in values.items():
+                vote(key, source, value, token, 2)
+    values, confidence, conflicts = {}, {}, []
+    sources = set()
+    if vendor:
+        sources.add("oui")
+        evidence["nic_vendor"] = [dict(source="oui", reason=mac[:8].upper(), value=vendor)]
+    for key in FIELDS:
+        groups = {}
+        for item in evidence[key]:
+            sources.add(item["source"])
+            folded = item["value"].casefold()
+            group = groups.setdefault(folded, [0, item["value"]])
+            group[0] += item.pop("score")
+        score, value = max(groups.values(), default=(0, None), key=lambda row: row[0])
+        score = min(3, score)
+        if len(groups) > 1:
+            conflicts.append(key)
+            score = max(1, score - 1)
+            if sum(min(3, g[0]) for g in groups.values() if g[1] != value) >= score + 1:
+                score = 1
+        if key in manual:
+            sources.add("manual")
+            value, score = manual[key], 3
+            evidence[key].insert(0, dict(source="manual", value=value, reason="manual"))
+        confidence[key] = RANKS[score]
+        values[key] = value if score >= 2 else None
+    return dict(**values, nic_vendor=vendor, private_mac=private, confidence=confidence,
+                sources=sorted(sources), conflicts=conflicts, manual=bool(manual), manual_name="name" in manual, overrides=dict(manual),
+                icon=values["type"] or "other", evidence=evidence, rules_version=db.version)
+
+
+def summary(detail):
+    return {k: v for k, v in detail.items() if k not in ("evidence", "overrides", "rules_version")}
+
+
+def capabilities(db, device):
+    """Match exact JOIN fields. Document the scope of previous tests, never grant writes."""
+    join = {k: device[k] for k in ("max_radios", "radios_in_use", "channels") if device.get(k)}
+    key = tuple(device.get(k) for k in ("model", "hardware", "firmware"))
+    profile = next((p for p in db.meta["profiles"] if (p["model"], p["hardware"], p["firmware"]) == key), None)
+    known = any(p["model"] == key[0] and p["hardware"] == key[1] for p in db.meta["profiles"])
+    cap = dict(matched=False, reason="firmware_changed" if known else "unknown_profile",
+               join=join, version=db.version, radios=[], features={}, writable=False)
+    cap["reported"] = {k: {"source": "join", "state": "declared", "value": v} for k, v in join.items()}
+    if device.get("slot_limit"):
+        cap["features"]["ssid_slots"] = dict(value=str(device["slot_limit"]), source="controller", state="unknown")
+    if not profile:
+        return cap
+    if (join.get("max_radios") and str(join["max_radios"]) != str(len(profile["radios"]))):
+        cap["reason"] = "conflict"
+        return cap
+    cap.update(matched=True, reason="exact", verified_on=profile["verified_on"], conditions=profile["conditions"])
+    for radio in profile["radios"]:
+        # These are legacy controller defaults, not a supported range or live RF telemetry.
+        cap["radios"].append(dict(**radio, source="profile", state="experimental"))
+    for name, (state, value) in profile["features"].items():
+        cap["features"][name] = dict(state=state, value=value,
+                                     source="test" if state == "verified" else "profile")
+    return cap

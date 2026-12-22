@@ -1,0 +1,35 @@
+# OpenWrt passes dnsmasq's DNSMASQ_* environment through hotplug.d/dhcp.
+# The worker creates the private RAM directory only while DHCP input is enabled.
+(
+	dir=/var/run/tpac-identification
+	[ -d "$dir" ] || exit 0
+	case "$MACADDR" in
+		[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]:[0-9A-Fa-f][0-9A-Fa-f]) ;;
+		*) exit 0 ;;
+	esac
+	mac="$(printf '%s' "$MACADDR" | tr A-F a-f)"
+	case "$ACTION" in
+		remove) rm -f "$dir/$mac"; exit 0 ;;
+		add|update) ;;
+		*) exit 0 ;;
+	esac
+	[ -s "$dir/enabled" ] || exit 0
+	read -r take60 take55 < "$dir/enabled" || exit 0
+	[ "$take60" = 1 ] || DNSMASQ_VENDOR_CLASS=
+	[ "$take55" = 1 ] || DNSMASQ_REQUESTED_OPTIONS=
+	[ -n "$DNSMASQ_VENDOR_CLASS$DNSMASQ_REQUESTED_OPTIONS" ] || exit 0
+	# Limit bursts even before the worker cleans stale entries.
+	if [ ! -f "$dir/$mac" ]; then
+		set -- "$dir"/??:??:??:??:??:??
+		[ "$#" -lt 512 ] || exit 0
+	fi
+	umask 077
+	tmp="$(mktemp "$dir/.lease.XXXXXX")" || exit 0
+	. /usr/share/libubox/jshn.sh
+	json_init
+	json_add_string ip "$IPADDR"
+	json_add_string vendor "$(printf '%.160s' "$DNSMASQ_VENDOR_CLASS")"
+	json_add_string pattern "$(printf '%.320s' "$DNSMASQ_REQUESTED_OPTIONS")"
+	json_dump >"$tmp" && mv -f "$tmp" "$dir/$mac"
+	rm -f "$tmp"
+) || :
