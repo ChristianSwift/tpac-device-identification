@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.23.1",
+  "version": "2026.12.23.2",
   "exact_names": {
     "mac": {"brand":"Apple","type":"computer","os":"macOS"},
     "pc": {"type":"computer"},
@@ -14,6 +14,7 @@
       "firmware": "1.0.2 Build 20180831 Rel.15",
       "verified_on": "2026-12-21",
       "conditions": "OpenWrt 24.10.8 · TPAC 0.1.0-18 · VLAN 208 · DHCP / HTTPS",
+      "radio_limits": {"1": {"mode": [6, 5], "width": [20, 40], "power": [17, 20], "channel": [1, 6, 11]}, "2": {"mode": [9, 7], "width": [20, 40, 80], "power": [17, 20], "channel": [36, 40, 44, 48]}},
       "radios": [
         {"id": 1, "band": "2.4 GHz", "channel": 1, "width": 20, "mode": "802.11b/g/n"},
         {"id": 2, "band": "5 GHz", "channel": 36, "width": 80, "mode": "802.11a/n/ac"}

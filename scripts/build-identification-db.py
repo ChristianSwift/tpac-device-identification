@@ -17,6 +17,7 @@ from tpac_identification.database import BUNDLED, Database, ENTRY, HEADER, MAGIC
 def compile_db(csv_path, rules, output):
     data = json.loads(rules.read_bytes())
     data["ap_catalog"] = json.loads(rules.with_name("ap-catalog.json").read_bytes())
+    data["hardware_limits"] = json.loads(rules.with_name("hardware-limits.json").read_bytes())
     validate(data)
     if csv_path.suffix == ".db":
         # Retain the exact audited OUI table during a metadata-only refresh.

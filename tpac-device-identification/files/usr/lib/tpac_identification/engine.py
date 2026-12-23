@@ -142,6 +142,11 @@ def capabilities(db, device):
     cap = dict(matched=False, reason="firmware_changed" if known else "unknown_profile",
                join=join, version=db.version, radios=[], features={}, writable=False)
     specs = db.catalog.get(str(key[0]).strip().upper())
+    # Hardware specifications are advisory. Firmware verification is separate.
+    if all(isinstance(v, str) and v and "@" not in v for v in key[:2]):
+        hardware = db.meta.get("hardware_limits", {}).get(key[0].strip().upper() + "@" + key[1])
+        if hardware:
+            cap["hardware_limits"] = hardware
     if specs:
         cap["specifications"] = specs
     cap["reported"] = {k: {"source": "join", "state": "declared", "value": v} for k, v in join.items()}
@@ -165,7 +170,11 @@ def capabilities(db, device):
     cap.update(matched=True, reason="exact", verified_on=profile["verified_on"], conditions=profile["conditions"])
     for radio in profile["radios"]:
         # These are legacy controller defaults, not a supported range or live RF telemetry.
-        cap["radios"].append(dict(**radio, source="profile", state="experimental"))
+        entry = dict(**radio, source="profile", state="experimental")
+        limits = profile.get("radio_limits", {}).get(str(radio["id"]))
+        if limits:
+            entry["limits"] = limits
+        cap["radios"].append(entry)
     for name, (state, value) in profile["features"].items():
         cap["features"][name] = dict(state=state, value=value,
                                      source="test" if state == "verified" else "profile")

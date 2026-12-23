@@ -51,12 +51,60 @@ class Rules(unittest.TestCase):
     def test_db_reproducible_metadata_and_limits(self):
         source = json.loads((ROOT / "tpac-device-identification/data/rules.json").read_text())
         source["ap_catalog"] = json.loads((ROOT / "tpac-device-identification/data/ap-catalog.json").read_text())
+        source["hardware_limits"] = json.loads((ROOT / "tpac-device-identification/data/hardware-limits.json").read_text())
         self.assertEqual(self.db.meta, dict(source, oui_sha256=self.db.meta["oui_sha256"]))
         self.assertGreater(self.db.count, 30000)
         self.assertLess(self.db.path.stat().st_size, 2_000_000)
         self.assertIn("Intel", self.db.vendor(ADAPTER))
         self.assertIsNone(self.db.vendor("02:1b:21:aa:00:01"))
         self.assertEqual(BUNDLED.read_bytes()[:8], MAGIC)
+
+    def test_hardware_revision_is_exact_and_read_only(self):
+        from tpac_identification.database import validate
+        device = Inventory().devices()[0]
+        self.assertNotIn("hardware_limits", capabilities(self.db, device))
+        cap = capabilities(self.db, dict(device, hardware="1.0"))
+        self.assertFalse(cap["matched"] or cap["writable"])
+        self.assertEqual(cap["hardware_limits"]["2.4"]["power_dbm"], [5, 22])
+        self.assertEqual(cap["hardware_limits"]["5"]["power_dbm"], [5, 20])
+        self.assertEqual(capabilities(self.db, dict(device, model="TL-AP300I-PoE",
+                         hardware="1.1"))["hardware_limits"]["2.4"]["clients"], 32)
+        data = json.loads(json.dumps(self.db.meta))
+        data["hardware_limits"]["TL-AP1308GI-POE@1.0"]["5"]["power_dbm"] = [20, 5]
+        with self.assertRaises(ValueError):
+            validate(data)
+
+    def test_offline_ac_exports(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        self.addCleanup(sys.path.pop, 0)
+        from apdb_limits import compare
+        def make(n):
+            band = dict(max_stations=n, max_ssid=4, min_tx_power=5, max_tx_power=19, mutex_channel="1,11")
+            return dict(ap_name="Test", models=[dict(hwver="1.0", radios={"2.4G":band})])
+        base = {"TEST@1.0":{"2.4":dict(clients=32,ssids=4,power_dbm=[5,19],mutex_channel=[1,11])}}
+        self.assertEqual(compare(dict(multi_ap_list=[make(32)]),base)["TEST@1.0"]["state"],"same")
+        link = dict(fwid="ABCD",ap_index=1)
+        data = dict(ap_item_list=[dict(id=9, ap_list=[make(32),make(16)],fwid_list=[link])])
+        self.assertEqual(compare(data,base)["TEST@1.0"]["state"],"ambiguous")
+        self.assertEqual(compare(data,base,"abcd")["TEST@1.0"]["state"],"changed")
+        with self.assertRaises(ValueError):
+            compare(data,base,"FFFF")
+        link["ap_index"] = -1
+        with self.assertRaises(ValueError):
+            compare(data,base)
+
+    def test_radio_limits(self):
+        from tpac_identification.database import validate
+        device = Inventory().devices()[0]
+        cap = capabilities(self.db, device)
+        self.assertEqual(cap["radios"][1]["limits"]["width"], [20,40,80])
+        self.assertFalse(cap["writable"])
+        for invalid in ({"mode":[True]}, {"width":[75]}, {"channel":[]},
+                        {"power":[101]}, {"mutex_channel":[1,1]}, {"unknown":[1]}):
+            data = json.loads(json.dumps(self.db.meta))
+            data["profiles"][0]["radio_limits"]["1"] = invalid
+            with self.assertRaises(ValueError):
+                validate(data)
 
     def test_official_catalog_does_not_grant_writes(self):
         from tpac_identification.database import validate

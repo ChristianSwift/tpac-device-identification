@@ -75,6 +75,23 @@ def validate(meta):
                             all(type(v) is int and v in (20,40,80,160,320) for v in n))
                 else:
                     require(type(n) is int and 1 <= n <= (100000 if field == "mbps" else 4096))
+    hardware = meta.get("hardware_limits", {})
+    require(isinstance(hardware, dict) and len(hardware) <= 1024)
+    for name, bands in hardware.items():
+        require(isinstance(name, str) and name.isprintable() and re.fullmatch(r"[^@]{1,96}@[0-9.]{1,16}", name))
+        require(isinstance(bands, dict) and bands and bands.keys() <= {"2.4", "5", "6"})
+        for row in bands.values():
+            require(isinstance(row, dict) and {"clients", "ssids", "power_dbm"} <= row.keys()
+                    <= {"clients", "ssids", "power_dbm", "mutex_channel"})
+            for field in ("clients", "ssids"):
+                require(type(row[field]) is int and 1 <= row[field] <= 4096)
+            power = row["power_dbm"]
+            require(isinstance(power, list) and len(power) == 2 and all(type(v) is int for v in power)
+                    and 0 <= power[0] <= power[1] <= 100)
+            if "mutex_channel" in row:
+                channels = row["mutex_channel"]
+                require(isinstance(channels, list) and 1 <= len(channels) <= 233 and
+                        all(type(v) is int and 1 <= v <= 233 for v in channels) and len(set(channels)) == len(channels))
     profiles = set()
     for p in meta["profiles"]:
         key = (p["model"], p["hardware"], p["firmware"])
@@ -84,10 +101,21 @@ def validate(meta):
                     for key in ("model", "hardware", "firmware", "conditions", "verified_on")))
         require(isinstance(p["radios"], list) and 1 <= len(p["radios"]) <= 16)
         require(len({r["id"] for r in p["radios"]}) == len(p["radios"]))
+        bounds = p.get("radio_limits", {})
+        require(isinstance(bounds, dict) and bounds.keys() <= {str(r["id"]) for r in p["radios"]})
         for r in p["radios"]:
             require(set(r) == {"id", "band", "channel", "width", "mode"})
             require(all(type(r[key]) is int and 0 < r[key] <= 320 for key in ("id", "width", "channel")))
             require(all(isinstance(r[key], str) and len(r[key]) <= 64 for key in ("band", "mode")))
+            limits = bounds.get(str(r["id"]), {})
+            maxima = {"mode":13, "channel":233, "width":320, "power":100, "mutex_channel":233}
+            require(isinstance(limits, dict) and limits.keys() <= maxima.keys())
+            for field, values in limits.items():
+                require(isinstance(values, list) and 1 <= len(values) <= 233)
+                require(all(type(v) is int and int(field != "mode") <= v <= maxima[field] for v in values))
+                require(len(values) == len(set(values)))
+                if field == "width":
+                    require(set(values) <= {20, 40, 80, 160, 320})
         for key, (state, value) in p["features"].items():
             require(key in {"wired_vlan", "wireless_vlan", "ports", "roaming", "band_steering"})
             require(state in STATES and isinstance(value, str) and len(value) <= 128)
