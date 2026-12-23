@@ -62,7 +62,16 @@ class Rules(unittest.TestCase):
     def test_hardware_revision_is_exact_and_read_only(self):
         from tpac_identification.database import validate
         device = Inventory().devices()[0]
-        self.assertNotIn("hardware_limits", capabilities(self.db, device))
+        result = capabilities(self.db, device)
+        self.assertEqual(result["hardware_match"], "model")
+        self.assertEqual(result["hardware_versions"], ["1.0"])
+        self.assertEqual(result["resolved"]["5"]["ssids"], 8)
+        self.assertEqual(result["sources"]["5"]["ssids"], "apdb")
+        self.assertEqual(result["sources"]["5"]["channels"], "join")
+        self.assertEqual(result["ap_details"]["ext_wire_phy"], 4)
+        self.assertTrue(result["resolved"]["5"]["support_11ac"])
+        from tpac_identification.engine import common
+        self.assertEqual(common([{"5":{"clients":32,"ssids":4}},{"5":{"clients":16,"ssids":4}}]),{"5":{"ssids":4}})
         cap = capabilities(self.db, dict(device, hardware="1.0"))
         self.assertFalse(cap["matched"] or cap["writable"])
         self.assertEqual(cap["hardware_limits"]["2.4"]["power_dbm"], [5, 22])

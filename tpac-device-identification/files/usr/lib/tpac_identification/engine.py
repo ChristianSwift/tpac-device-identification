@@ -133,6 +133,21 @@ def summary(detail):
     return {k: v for k, v in detail.items() if k not in ("evidence", "overrides", "rules_version")}
 
 
+def common(rows):
+    """Keep only fields shared by all revisions, including explicit False and zero."""
+    if not rows or not all(isinstance(r, dict) for r in rows):
+        return {}
+    out = {}
+    for k, v in rows[0].items():
+        if isinstance(v, dict):
+            shared = common([r.get(k) for r in rows])
+            if shared:
+                out[k] = shared
+        elif all(r.get(k) == v for r in rows):
+            out[k] = v
+    return out
+
+
 def capabilities(db, device):
     """Match exact JOIN fields. Document the scope of previous tests, never grant writes."""
     join = {k: device[k] for k in ("max_radios", "radios_in_use", "channels") if device.get(k)}
@@ -143,15 +158,41 @@ def capabilities(db, device):
                join=join, version=db.version, radios=[], features={}, writable=False)
     specs = db.catalog.get(str(key[0]).strip().upper())
     # Hardware specifications are advisory. Firmware verification is separate.
-    if all(isinstance(v, str) and v and "@" not in v for v in key[:2]):
-        hardware = db.meta.get("hardware_limits", {}).get(key[0].strip().upper() + "@" + key[1])
-        if hardware:
-            cap["hardware_limits"] = hardware
+    model = str(key[0]).strip().upper()
+    catalog = db.meta.get("hardware_limits", {})
+    exact = model + "@" + str(key[1])
+    matches = [exact] if exact in catalog else [k for k in catalog if k.rpartition("@")[0] == model]
+    if matches:
+        cap["hardware_match"] = "exact" if exact in catalog else "model"
+        cap["hardware_versions"] = [k.rpartition("@")[2] for k in matches]
+        cap["hardware_limits"] = common([catalog[k] for k in matches])
+        cap["ap_details"] = common([db.meta.get("ap_details", {}).get(k, {}) for k in matches])
     if specs:
         cap["specifications"] = specs
     cap["reported"] = {k: {"source": "join", "state": "declared", "value": v} for k, v in join.items()}
-    if device.get("slot_limit"):
-        cap["features"]["ssid_slots"] = dict(value=str(device["slot_limit"]), source="controller", state="unknown")
+    # Keep the original data for audit and resolve authority per field.
+    resolved, sources = {}, {}
+    for band in ("2.4", "5", "6"):
+        info, origin = {}, {}
+        for source, values in (("join", {"channels": [c for c in join.get("channels", []) if
+                                     (band == "2.4" and c <= 14) or (band == "5" and 32 <= c <= 177)]}),
+                               ("apdb", cap.get("hardware_limits", {}).get(band, {})),
+                               ("apdb", cap.get("ap_details", {}).get(band, {}))):
+            for field, value in values.items():
+                name = "channels" if field == "mutex_channel" else field
+                if name not in info and value != []:
+                    info[name], origin[name] = value, source
+        for field in ("clients", "ssids", "width_mhz", "mbps"):
+            for scope in ("FIT", "FAT"):
+                candidates = [r[field][band] for r in specs or [] if r.get("scope", "FAT") == scope
+                              and band in r.get(field, {})]
+                if field not in info and candidates:
+                    if all(v == candidates[0] for v in candidates):
+                        info[field], origin[field] = candidates[0], scope
+                    break
+        if info:
+            resolved[band], sources[band] = info, origin
+    cap.update(resolved=resolved, sources=sources)
     if not profile:
         return cap
     # JOIN gives a count. A station report can also supply a concrete radio

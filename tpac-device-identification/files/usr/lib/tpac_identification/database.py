@@ -92,6 +92,23 @@ def validate(meta):
                 channels = row["mutex_channel"]
                 require(isinstance(channels, list) and 1 <= len(channels) <= 233 and
                         all(type(v) is int and 1 <= v <= 233 for v in channels) and len(set(channels)) == len(channels))
+    details = meta.get("ap_details", {})
+    require(isinstance(details, dict) and details.keys() <= hardware.keys())
+    for item in details.values():
+        require(isinstance(item, dict))
+        for field, value in item.items():
+            if field in ("2.4", "5", "6"):
+                require(isinstance(value, dict))
+                for k, v in value.items():
+                    require((k == "support_11ac" and type(v) is bool) or
+                            (k in ("dft_tx_power","dft_bw_mode") and type(v) is int and 0 <= v <= 100))
+            elif field == "ext_wire_phy":
+                require(type(value) is int and 0 <= value <= 64)
+            elif field in ("support_ap_trunk", "is_hd_ap"):
+                require(type(value) is bool)
+            else:
+                require(field in ("linked_modify_2.4G","linked_modify_5.0G") and
+                        isinstance(value, str) and re.fullmatch("[a-zA-Z0-9,]{1,256}", value))
     profiles = set()
     for p in meta["profiles"]:
         key = (p["model"], p["hardware"], p["firmware"])
