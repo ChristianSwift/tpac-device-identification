@@ -50,12 +50,33 @@ class Rules(unittest.TestCase):
 
     def test_db_reproducible_metadata_and_limits(self):
         source = json.loads((ROOT / "tpac-device-identification/data/rules.json").read_text())
+        source["ap_catalog"] = json.loads((ROOT / "tpac-device-identification/data/ap-catalog.json").read_text())
         self.assertEqual(self.db.meta, dict(source, oui_sha256=self.db.meta["oui_sha256"]))
         self.assertGreater(self.db.count, 30000)
         self.assertLess(self.db.path.stat().st_size, 2_000_000)
         self.assertIn("Intel", self.db.vendor(ADAPTER))
         self.assertIsNone(self.db.vendor("02:1b:21:aa:00:01"))
         self.assertEqual(BUNDLED.read_bytes()[:8], MAGIC)
+
+    def test_official_catalog_does_not_grant_writes(self):
+        from tpac_identification.database import validate
+        device = Inventory().devices()[0]
+        spec, = capabilities(self.db, device)["specifications"]
+        self.assertEqual(spec["id"],824)
+        self.assertEqual(spec["scope"],"FAT")
+        self.assertEqual(spec["clients"],{"2.4":100,"5":100})
+        self.assertEqual(spec["ssids"],{"2.4":8,"5":8})
+        self.assertGreaterEqual(len(self.db.catalog),277)
+        mismatch = capabilities(self.db,dict(device,firmware="other"))
+        self.assertFalse(mismatch["matched"] or mismatch["writable"])
+        self.assertNotIn("specifications",capabilities(self.db,dict(device,model="TL-AP1308GI")))
+        versions = capabilities(self.db,dict(device,model="tl-nxap6000-gp2"))["specifications"]
+        self.assertEqual({r["ssids"]["5"] for r in versions},{8,16})
+        for invalid in ([spec,spec],[dict(spec,clients={"5":True})],[dict(spec,id="http://example.org")],
+                        [dict(spec,scope="unknown")],[dict(spec,ssids={"24":4})]):
+            with self.assertRaises(ValueError):
+                validate(dict(self.db.meta,ap_catalog=invalid))
+        validate(dict(self.db.meta,ap_catalog=[]))
 
     def test_unknown_and_oui_never_claim_a_device_brand(self):
         result = classify(self.db, ADAPTER, {"option60":{"vendor":"android-dhcp-14"}}, {}, DEFAULTS)
@@ -142,7 +163,7 @@ class Rules(unittest.TestCase):
         self.assertIsNone(by_name("PC")["os"])
 
     def test_fixed_download_endpoints(self):
-        for channel, branch in (("stable", "main"), ("preview", "codex/0.2.0")):
+        for channel, branch in (("stable", "main"), ("preview", "codex/0.3.0")):
             with patch("http.client.HTTPSConnection") as https:
                 response = https.return_value.getresponse.return_value
                 response.status = 200

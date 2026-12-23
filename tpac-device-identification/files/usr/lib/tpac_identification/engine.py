@@ -141,6 +141,9 @@ def capabilities(db, device):
     known = any(p["model"] == key[0] and p["hardware"] == key[1] for p in db.meta["profiles"])
     cap = dict(matched=False, reason="firmware_changed" if known else "unknown_profile",
                join=join, version=db.version, radios=[], features={}, writable=False)
+    specs = db.catalog.get(str(key[0]).strip().upper())
+    if specs:
+        cap["specifications"] = specs
     cap["reported"] = {k: {"source": "join", "state": "declared", "value": v} for k, v in join.items()}
     if device.get("slot_limit"):
         cap["features"]["ssid_slots"] = dict(value=str(device["slot_limit"]), source="controller", state="unknown")

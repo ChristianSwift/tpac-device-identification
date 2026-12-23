@@ -16,9 +16,18 @@ from tpac_identification.database import BUNDLED, Database, ENTRY, HEADER, MAGIC
 
 def compile_db(csv_path, rules, output):
     data = json.loads(rules.read_bytes())
+    data["ap_catalog"] = json.loads(rules.with_name("ap-catalog.json").read_bytes())
     validate(data)
+    if csv_path.suffix == ".db":
+        # Retain the exact audited OUI table during a metadata-only refresh.
+        old = Database(csv_path)
+        try:
+            data["oui_sha256"] = old.meta["oui_sha256"]
+            save(data, old.count, csv_path.read_bytes()[old.start:], output)
+        finally:
+            old.close()
+        return
     data["oui_sha256"] = hashlib.sha256(csv_path.read_bytes()).hexdigest()
-    meta = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
     mapping, ambiguous = {}, set()
     with csv_path.open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
@@ -40,10 +49,15 @@ def compile_db(csv_path, rules, output):
             offsets[vendor] = len(names)
             names.extend(vendor)
         index += ENTRY.pack(key, offsets[vendor], len(vendor))
-    payload = meta + index + names
-    digest = hashlib.sha256(struct.pack(">II", len(meta), len(mapping)) + payload).digest()
+    save(data, len(mapping), index + names, output)
+
+
+def save(data, count, table, output):
+    meta = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    payload = meta + table
+    digest = hashlib.sha256(struct.pack(">II", len(meta), count) + payload).digest()
     tmp = output.with_suffix(".new")
-    tmp.write_bytes(HEADER.pack(MAGIC, digest, len(meta), len(mapping)) + payload)
+    tmp.write_bytes(HEADER.pack(MAGIC, digest, len(meta), count) + payload)
     db = Database(tmp)
     db.close()
     tmp.replace(output)

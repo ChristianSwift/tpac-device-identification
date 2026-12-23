@@ -44,6 +44,37 @@ def validate(meta):
     for key, os_name in meta["fingerprints"].items():
         require(re.fullmatch(r"\d{1,3}(,\d{1,3}){1,100}", key) and isinstance(os_name, str) and len(os_name) <= 64)
     require(isinstance(meta["profiles"], list) and len(meta["profiles"]) <= 256)
+    catalog = meta.get("ap_catalog", [])
+    require(isinstance(catalog, list) and len(catalog) <= 1024)
+    seen = set()
+    per_model = {}
+    for row in catalog:
+        require(isinstance(row, dict) and set(row) <= {
+            "id", "model", "scope", "wifi", "step_dbm", "features", "standards",
+            "clients", "ssids", "capacity", "recommended", "load", "mbps", "width_mhz"})
+        require(type(row["id"]) is int and 0 < row["id"] < 10000000 and row["id"] not in seen)
+        seen.add(row["id"])
+        name = row["model"]
+        require(isinstance(name, str) and 1 <= len(name) <= 96 and name.isprintable())
+        per_model[name.upper()] = per_model.get(name.upper(), 0) + 1
+        require(per_model[name.upper()] <= 8 and row.get("scope", "FAT") in ("FIT", "FAT"))
+        for field, maximum in (("wifi", 8), ("step_dbm", 10)):
+            if field in row:
+                require(type(row[field]) is int and 1 <= row[field] <= maximum)
+        for field, allowed in (("features", {"reject","kick","limit","vlan","steering","roaming","tuning"}),
+                               ("standards", {"a","b","g","n","ac","ax","be"})):
+            vals = row.get(field, [])
+            require(isinstance(vals, list) and len(vals) == len(set(vals)) and set(vals) <= allowed)
+        for field in ("clients", "ssids", "capacity", "recommended", "load", "mbps", "width_mhz"):
+            values = row.get(field, {})
+            require(isinstance(values, dict))
+            for band, n in values.items():
+                require(re.fullmatch(r"total|(?:2[.]4|5|6)(?:-[12])?", band))
+                if field == "width_mhz":
+                    require(isinstance(n, list) and 1 <= len(n) <= 5 and
+                            all(type(v) is int and v in (20,40,80,160,320) for v in n))
+                else:
+                    require(type(n) is int and 1 <= n <= (100000 if field == "mbps" else 4096))
     profiles = set()
     for p in meta["profiles"]:
         key = (p["model"], p["hardware"], p["firmware"])
@@ -85,6 +116,9 @@ class Database:
             self.meta = json.loads(f.read(meta_size))
             validate(self.meta)
             self.version = self.meta["version"]
+            self.catalog = {}
+            for record in self.meta.get("ap_catalog", []):
+                self.catalog.setdefault(record["model"].upper(), []).append(record)
             # The compiler appends names in order of first use. Validate each
             # UTF-8 string once, and only permit references to whole names.
             lengths = bytearray(st.st_size - self.names)
@@ -134,7 +168,7 @@ def download(target, channel="stable"):
     """Only contact the fixed upstream over HTTPS. Never send station data."""
     import http.client
     from urllib.parse import urlsplit
-    url = urlsplit(URL.format(branch={"stable": "main", "preview": "codex/0.2.0"}[channel]))
+    url = urlsplit(URL.format(branch={"stable": "main", "preview": "codex/0.3.0"}[channel]))
     conn = http.client.HTTPSConnection(url.hostname, timeout=12)
     try:
         conn.request("GET", url.path, headers={"User-Agent": "TPAC-database/1"})

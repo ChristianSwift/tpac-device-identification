@@ -2,6 +2,20 @@
 
 TPAC 的可选 OpenWrt 24.10 软件包。通过本地 OUI 索引、DHCP 线索及可选的 mDNS、SSDP 辅助识别终端，并提供只读 AP 能力档案。默认离线。代码采用 [GPL-3.0-only](LICENSE)，注册信息来源见 [NOTICE](tpac-device-identification/files/usr/lib/tpac_identification/NOTICE)。
 
+## 官网 AP 型号规格
+
+开发库 2026.12.23.1 采集自 [TP-LINK 中国商用无线接入点目录](https://smb.tp-link.com.cn/product.html?classid=126&typeid=1)，覆盖 281 个产品页面、277 个不同名称（含外观款式）。[数据清单](tpac-device-identification/data/ap-catalog.json) 中的 id 对应官网 product_{id}.html?v=specification。相同名称的多个页面分别保留。官网未标明的字段留空，型号资料不证明某个硬件或固件已验证。
+
+clients 为最大关联数，capacity 为最大无线带机量，recommended 为推荐带机量，load 为未注明口径的带机量，ssids 为 SSID 数。total 表示未分频段的值，-1/-2 表示同频段不同射频。mbps 为标称速率，step_dbm 是调节步长，standards 仅列网页明确出现的协议。FAT 仅对应独立模式。参数缺失不代表不支持。
+
+设备上选择开发渠道后按原有流程更新和回退，无需向厂家发送 AP 信息。旧引擎需先安装本分支的软件包才能读取新增字段。维护者用 Python 3 和 beautifulsoup4 执行以下步骤，人工复核清单再提交。第二步也可以传入原始 IEEE CSV 重新编译前缀表。
+
+```sh
+python3 scripts/import-ap-catalog.py "$(mktemp -d)"
+python3 scripts/build-identification-db.py tpac-device-identification/files/usr/lib/tpac_identification/devices.db
+sh ci/build.sh
+```
+
 ## 0.3.0-1
 
 与 TPAC 0.3.0 同步版本。识别库继续单独更新，数据库版本与 IPK 版本独立。射频管理、SSID 重建和 DHCP 固定地址由 TPAC 核心及 LuCI 提供。卸载识别包后，设备推测和能力档案不可用，已验证设备的射频设置仍可管理。修改或更新识别规则不会扩大射频写入范围。
@@ -38,4 +52,4 @@ python3 -B scripts/build-identification-db.py /path/to/oui.csv
 sh ci/build.sh
 ```
 
-在线更新默认关闭。稳定渠道指向本仓库 main，预览渠道指向 codex/0.2.0。更新失败时保留当前库。首次稳定发布前可使用预览渠道或手动导入 devices.db。
+在线更新默认关闭。稳定渠道指向本仓库 main，预览渠道指向 codex/0.3.0。更新失败时保留当前库。首次稳定发布前可使用预览渠道或手动导入 devices.db。

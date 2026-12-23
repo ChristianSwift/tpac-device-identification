@@ -103,6 +103,7 @@ class Worker:
                     settings=self.settings.copy(), sources=dict(self.sources.available),
                     source_errors=dict(self.sources.errors), error=lib.warning,
                     version=lib.db.version if lib.db else None, prefixes=lib.db.count if lib.db else 0,
+                    ap_models=len(lib.db.catalog) if lib.db else 0,
                     updated_at=lib.updated, database=lib.current, can_rollback=bool(lib.previous),
                     updating=self.updating, update_status=self.update_status)
 
